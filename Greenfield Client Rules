@@ -1,1 +1,276 @@
-Greenfield Client Rules 
+Project: Greenfield Client Rule (FR-1.08)
+
+Task: Implement your team's Greenfield client rule in the ticket flow and add at least one automated test.
+1. Requirements
+You must complete these three requirements:
+Implement the rule: The rule available under Team Workspace → Your client must be visible in the ticket flow on staging.
+Automated testing: At least one automated test must verify the rule and pass in CI.
+Documentation: Your design document must explain the rule and where it is enforced.
+Important instruction: First open LogicVeda → Team Workspace → Your client. Read the exact rule and write it in one plain sentence in your design document before coding.
+2. Project Technology
+Based on the DeskOps project structure we've discussed, we can use:
+Technology
+Purpose
+React.js
+Frontend
+TypeScript
+Programming language
+Node.js
+Backend
+Express.js
+API
+PostgreSQL
+Database
+Prisma ORM
+Database queries
+Vitest
+Automated testing
+Supertest
+API testing
+3. Project Folder Structure
+Create or update these files in your existing project:
+DeskOps/
+│
+├── frontend/
+│   ├── src/
+│   │   ├── components/
+│   │   ├── pages/
+│   │   └── services/
+│
+├── backend/
+│   ├── prisma/
+│   │   └── schema.prisma
+│   │
+│   ├── src/
+│   │   ├── routes/
+│   │   │   └── ticket.routes.ts
+│   │   │
+│   │   ├── controllers/
+│   │   │   └── ticket.controller.ts
+│   │   │
+│   │   ├── services/
+│   │   │   └── greenfield.service.ts
+│   │   │
+│   │   └── app.ts
+│   │
+│   └── tests/
+│       └── greenfield.test.ts
+│
+└── DESIGN.md
+4. Backend Code
+File 1: greenfield.service.ts
+This file will contain the Greenfield client rule.
+export interface Client {
+    id: string;
+    name: string;
+    status: string;
+}
+
+export function validateGreenfieldClient(
+    client: Client
+): boolean {
+
+    // TODO:
+    // Implement the exact rule from
+    // LogicVeda Team Workspace → Your client.
+
+    // Example condition only:
+    return client.status === "ACTIVE";
+}
+Note: ACTIVE is only an illustrative condition, not the actual LogicVeda rule. Replace it with the exact condition from your Team Workspace.
+File 2: ticket.controller.ts
+This controller checks the client rule before processing a ticket.
+import { Request, Response } from "express";
+import { PrismaClient } from "@prisma/client";
+
+import {
+    validateGreenfieldClient
+} from "../services/greenfield.service";
+
+const prisma = new PrismaClient();
+
+export const createTicket = async (
+    req: Request,
+    res: Response
+) => {
+
+    try {
+
+        const { title, description, clientId } = req.body;
+
+        const client = await prisma.client.findUnique({
+            where: {
+                id: clientId
+            }
+        });
+
+        if (!client) {
+            return res.status(404).json({
+                message: "Client not found"
+            });
+        }
+
+        const allowed = validateGreenfieldClient({
+            id: client.id,
+            name: client.name,
+            status: client.status
+        });
+
+        if (!allowed) {
+            return res.status(403).json({
+                message: "Client does not satisfy Greenfield rule"
+            });
+        }
+
+        const ticket = await prisma.ticket.create({
+            data: {
+                title,
+                description,
+                clientId
+            }
+        });
+
+        return res.status(201).json({
+            message: "Ticket created successfully",
+            ticket
+        });
+
+    } catch (error) {
+
+        return res.status(500).json({
+            message: "Internal server error"
+        });
+
+    }
+};
+
+File 3: ticket.routes.ts
+import { Router } from "express";
+
+import {
+    createTicket
+} from "../controllers/ticket.controller";
+
+const router = Router();
+
+router.post("/tickets", createTicket);
+
+export default router;
+File 4: app.ts
+import express from "express";
+
+import ticketRoutes from "./routes/ticket.routes";
+
+const app = express();
+
+app.use(express.json());
+
+app.use("/api", ticketRoutes);
+
+app.get("/", (req, res) => {
+    res.send("DeskOps API Running");
+});
+
+export default app;
+5. Automated Testing
+File 5: greenfield.test.ts
+Use Vitest to test the rule.
+import { describe, it, expect } from "vitest";
+
+import {
+    validateGreenfieldClient
+} from "../src/services/greenfield.service";
+
+describe("Greenfield Client Rule", () => {
+
+    it("should accept a client satisfying the rule", () => {
+
+        const client = {
+            id: "client-1",
+            name: "Greenfield",
+            status: "ACTIVE"
+        };
+
+        const result =
+            validateGreenfieldClient(client);
+
+        expect(result).toBe(true);
+
+    });
+
+    it("should reject a client not satisfying the rule", () => {
+
+        const client = {
+            id: "client-2",
+            name: "Other Client",
+            status: "INACTIVE"
+        };
+
+        const result =
+            validateGreenfieldClient(client);
+
+        expect(result).toBe(false);
+
+    });
+
+});
+These tests demonstrate the structure. Their expected results must be adjusted to match the actual client rule.
+6. Design Document
+Create a file named DESIGN.md.
+You can use this format:
+# Greenfield Client Rule
+
+## 1. Overview
+
+The purpose of this feature is to implement
+the Greenfield client rule in the DeskOps
+ticket management system.
+
+## 2. Business Rule
+
+[Write the exact rule from LogicVeda
+Team Workspace → Your client.]
+
+## 3. Implementation
+
+The rule is implemented in:
+
+backend/src/services/greenfield.service.ts
+
+## 4. Enforcement
+
+The rule is enforced in the ticket creation
+flow through ticket.controller.ts.
+
+## 5. Automated Testing
+
+Automated tests are written using Vitest.
+
+Test file:
+backend/tests/greenfield.test.ts
+
+## 6. Expected Result
+
+1. A client satisfying the rule is accepted.
+2. A client not satisfying the rule is rejected.
+3. Automated tests verify the expected behaviour.
+
+8. Final Submission Checklist
+Requirement
+Status
+Read Your client rule
+Pending
+Implement Greenfield rule
+Pending
+Integrate rule into ticket flow
+Pending
+Automated test
+Pending
+Test passes locally
+Pending
+CI test passes
+Pending
+Update DESIGN.md
+Pending
+Deploy on staging
+Pending

@@ -5,6 +5,7 @@ import 'dotenv/config';
 import 'express-async-errors';
 import { authMiddleware } from './middleware/auth.middleware';
 import { tenantMiddleware } from './middleware/tenant.middleware';
+import emailWebhookRoutes from './routes/email-webhook.routes';
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -23,6 +24,9 @@ app.get('/health', (req: Request, res: Response) => {
     version: '1.0.0'
   });
 });
+
+// Webhook routes (no auth required - external services)
+app.use('/api/webhooks/email', emailWebhookRoutes);
 
 // API routes (require auth + tenant middleware)
 app.use('/api', authMiddleware, tenantMiddleware);
@@ -68,3 +72,4 @@ if (process.env.NODE_ENV !== 'test') {
 }
 
 export default app;
+

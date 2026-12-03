@@ -1,0 +1,175 @@
+1. Understand Your Task
+Project Task: Release, Deploy and Present.
+You must complete these 4 things:
+No.
+Requirements
+1
+Deploy your project on Render (Production).
+2
+Create one working test login for every role.
+3
+Record a Demo Video and a Feedback Video.
+4
+Upload the final report to LogicVeda.
+Deadline: 7 December 2026, 11:59 PM IST.
+2. Project Technology
+Your DeskOps project uses this technology stack:
+Frontend: React + TypeScript
+Backend: Node.js + Express
+Database: PostgreSQL
+ORM: Prisma
+Authentication: JWT
+Testing: Vitest + Supertest
+Deployment: Render
+Code Repository: GitHub
+Your main user roles are:
+Admin
+Resident
+Technician
+3. Backend Deployment Code
+First, make sure your backend has the following configuration.
+File 1: backend/src/app.ts
+import express from "express";
+import cors from "cors";
+
+const app = express();
+
+app.use(cors({
+  origin: process.env.FRONTEND_URL,
+  credentials: true
+}));
+
+app.use(express.json());
+
+app.get("/", (req, res) => {
+  res.json({
+    message: "DeskOps API is running successfully"
+  });
+});
+
+app.get("/health", (req, res) => {
+  res.status(200).json({
+    status: "OK",
+    environment: process.env.NODE_ENV
+  });
+});
+
+export default app;
+File 2: backend/src/server.ts
+import app from "./app";
+
+const PORT = process.env.PORT || 5000;
+
+app.listen(Number(PORT), "0.0.0.0", () => {
+  console.log(`Server running on port ${PORT}`);
+});
+Important: Render requires your backend to listen on the port provided by process.env.PORT.
+File 3: backend/package.json
+Add the appropriate scripts to your existing package.json.
+{
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "build": "tsc",
+    "start": "node dist/server.js",
+    "prisma:generate": "prisma generate",
+    "prisma:migrate": "prisma migrate deploy",
+    "test": "vitest run"
+  }
+}
+
+Render Deployment
+Follow these steps:
+Step 1: Open Render
+Go to Render Dashboard⁠�.
+Step 2: Connect GitHub
+Click New.
+Select Web Service.
+Connect your GitHub account.
+Select your DeskOps repository.
+Select the main branch.
+Step 3: Configure Backend
+Use these settings (adjust paths to your actual repository structure):
+Setting
+Value
+Name
+deskops-backend
+Runtime
+Node
+Root Directory
+backend
+Build Command
+npm install && npx prisma generate && npm run build
+Start Command
+npx prisma migrate deploy && npm start
+Step 4: Add Environment Variables
+Add these in Render:
+NODE_ENV=production
+DATABASE_URL=your_postgresql_connection_string
+JWT_SECRET=your_secure_secret
+FRONTEND_URL=your_frontend_url
+Use your actual database connection string and a strong secret.
+Step 5: Deploy
+Click Manual Deploy → Deploy latest commit.
+After successful deployment, Render will provide a production URL.
+Example:
+https://deskops-backend.onrender.com
+This is an example URL, not your actual deployed URL.
+5. Create Test Login for Every Role
+Your task specifically requires one working login for each role.
+Create these three accounts in your database using your application's existing registration or seed process.
+Role
+Email
+Password
+Admin
+admin@example.com
+Admin@12345
+Resident
+resident@example.com
+Resident@12345
+Technician
+technician@example.com
+Tech@12345
+These are example demo credentials. You must create the accounts in your actual database and ensure passwords are securely hashed.
+Test the following:
+Admin can log in and access the Admin Dashboard.
+Resident can log in and access the Resident Dashboard.
+Technician can log in and access the Technician Dashboard.
+Also verify that each role cannot access unauthorized functionality.
+6. Demo Video Recording
+You need to record a complete demonstration of your project.
+Your demo video should show:
+Open your live production website.
+Show the login page.
+Login as Admin.
+Show the Admin Dashboard.
+Logout.
+Login as Resident.
+Demonstrate ticket creation.
+Logout.
+Login as Technician.
+Demonstrate ticket management.
+Show the database-related functionality and working application.
+Save your video as:
+DeskOps_Demo_Video.mp4
+7. Feedback Video
+Record another video explaining:
+What you developed.
+What problems you faced.
+How you solved those problems.
+What you learned during the internship.
+What improvements you would make in the future.
+Save as:
+DeskOps_Feedback_Video.mp4
+8. Final Deployment Report
+Your report should contain:
+Project Name
+Project Overview
+Technology Stack
+GitHub Repository Link
+Production Deployment URL
+Test Login Credentials for All Roles
+Features Implemented
+Testing Results
+Demo Video Link
+Feedback Video Link
+Conclusion

@@ -1,0 +1,8 @@
+﻿#!/bin/bash
+# Render start script
+
+echo "Running database migrations..."
+npx prisma migrate deploy
+
+echo "Starting server..."
+node dist/server.js

@@ -1,8 +1,12 @@
 ﻿{
   "name": "deskops-phase1-ticketing",
   "version": "1.0.0",
-  "description": "Multi-tenant service desk with SLA engine for Pellbrook Dental Collective",
+  "description": "Multi-tenant service desk",
   "main": "dist/server.js",
+  "engines": {
+    "node": ">=22.0.0",
+    "npm": ">=10.0.0"
+  },
   "scripts": {
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
@@ -10,10 +14,10 @@
     "test": "jest",
     "test:ci": "jest --ci --coverage",
     "prisma:generate": "prisma generate",
-    "prisma:migrate": "prisma migrate dev"
+    "prisma:migrate": "prisma migrate deploy"
   },
-  "keywords": ["ticketing", "multi-tenant", "service-desk"],
-  "author": "Pellbrook Dental Collective Team",
+  "keywords": ["ticketing", "multi-tenant"],
+  "author": "DeskOps Team",
   "license": "MIT",
   "dependencies": {
     "@prisma/client": "^5.7.0",
@@ -40,9 +44,5 @@
     "ts-jest": "^29.1.1",
     "supertest": "^6.3.3",
     "prisma": "^5.7.0"
-  },
-  "engines": {
-    "node": ">=22.0.0",
-    "npm": ">=10.0.0"
   }
 }

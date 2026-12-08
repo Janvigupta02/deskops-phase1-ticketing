@@ -582,6 +582,60 @@ CR-1 requires changes to ticket handling, comment and watcher relationships, acc
 
 The implementation should maintain data consistency, tenant isolation, correct permissions, and complete ticket history.
 
+# SLA Model
+
+## 1. Business Hours and SLA Calculation
+
+SLA targets are calculated only during configured business hours on working days. Weekends and configured public holidays are excluded from the SLA calculation. When a ticket is placed on hold, its SLA timer pauses and resumes when the ticket becomes active again.
+
+## 2. SLA Rules
+
+- **75% Warning Rule:** When 75% of the SLA target time is consumed, the system sends a warning notification to the assigned person.
+- **100% Breach Rule:** When 100% of the SLA target time is consumed, the system marks the ticket SLA as breached and triggers escalation.
+- **On-Hold Rule:** The SLA timer pauses while the ticket is on hold.
+- **Holiday Rule:** No SLA time is counted during configured holidays.
+
+## 3. Background Job List
+
+| Job Name | Trigger Time | What the Job Checks Before Acting |
+|---|---|---|
+| SLA Warning Job | At 75% of SLA target | Checks ticket status, elapsed business time and whether a warning was already sent. |
+| SLA Breach Job | At 100% of SLA target | Checks whether the ticket is unresolved, active and has not already been escalated. |
+| SLA Pause Job | When ticket moves to On-Hold | Checks ticket status and records the pause timestamp. |
+| SLA Resume Job | When ticket leaves On-Hold | Checks the previous status and calculates the remaining SLA time. |
+| Ticket Routing Job | When a ticket is created or its category or priority changes | Checks ticket category, priority, location and routing conditions before assignment. |
+
+## 4. Routing Rule JSON Example
+
+```json
+{
+  "rule_name": "Safety Hazard Routing",
+  "conditions": {
+    "category": "safety_hazard",
+    "priority": "high"
+  },
+  "action": {
+    "assign_to_role": "duty_manager",
+    "assignment_type": "named_user",
+    "notify_assignee": true
+  },
+  "sla": {
+    "target_time_multiplier": 0.5,
+    "warning_threshold": 75,
+    "breach_threshold": 100
+  },
+  "enabled": true
+}
+```
+
+## 5. Expected Behaviour
+
+When a high-priority safety hazard ticket is created, the system assigns it to a named duty manager instead of the general queue. Its SLA target is half the normal target time. A warning is sent at 75% of the target, and escalation occurs when the SLA reaches 100%.
+
+## 6. Mentor Review
+
+This SLA model, background job list and routing rule are submitted for mentor review and approval. Any feedback received will be incorporated into the design.
+
 
 
 *End of Design Document*

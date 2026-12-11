@@ -1,0 +1,90 @@
+Add the following completed NFR documentation
+# DeskOps – Phase 2 Technical Design
+
+## Functional Requirements
+
+FR-2.01 to FR-2.08 must be copied from the official
+Phase 2 requirements brief, Section 4.1.
+
+## Non-Functional Requirements
+
+| ID | Requirement | Implementation |
+|---|---|---|
+| NFR-01 | Tenancy | Prisma organisationId and tenant middleware |
+| NFR-02 | Access Control | Role-based permissions |
+| NFR-03 | Data Integrity | Prisma transactions and constraints |
+| NFR-04 | API Standard | Express, Zod and Swagger |
+| NFR-05 | Performance | Database indexes and query optimisation |
+| NFR-06 | Reliability | BullMQ retries and dead-letter queue |
+| NFR-07 | Security | bcrypt, Helmet and CORS |
+| NFR-08 | Observability | Pino logs and Sentry |
+| NFR-09 | Audit | Audit logs with user and timestamps |
+| NFR-10 | Testing | Vitest, Supertest and Playwright |
+| NFR-11 | Documentation | Technical design, ADRs and API documentation |
+
+## Acceptance Criteria
+
+AC-2.1 to AC-2.5 must match the official
+Phase 2 requirements brief.
+
+## Module Responsibilities
+
+| Module | Responsibility |
+|---|---|
+| Authentication | Login and permissions |
+| Organisation | Tenant management |
+| Tickets | Ticket lifecycle |
+| SLA Engine | SLA calculation |
+| Routing | Technician assignment |
+| Automation | Background jobs |
+| Notifications | Email and alerts |
+| Analytics | Reports and dashboards |
+| Database | Prisma schema and migrations |
+| Testing | Automated test coverage |
+
+##  Technology Stack
+
+Frontend: React + TypeScript
+Backend: Node.js + Express
+Database: PostgreSQL
+ORM: Prisma
+Validation: Zod
+Testing: Vitest + Supertest
+Queue: BullMQ + Redis
+Real-time: Socket.io
+Documentation: Swagger / OpenAPI
+Deployment: Docker + GitHub Actions
+3. Project folder structure
+DeskOps/
+│
+├── frontend/
+│   ├── src/
+│   │   ├── components/
+│   │   ├── pages/
+│   │   ├── hooks/
+│   │   └── services/
+│
+├── backend/
+│   ├── src/
+│   │   ├── middleware/
+│   │   ├── modules/
+│   │   │   ├── auth/
+│   │   │   ├── tickets/
+│   │   │   ├── sla/
+│   │   │   ├── routing/
+│   │   │   ├── automation/
+│   │   │   └── notifications/
+│   │   ├── services/
+│   │   ├── workers/
+│   │   └── app.ts
+│
+├── prisma/
+│   └── schema.prisma
+│
+├── docs/
+│   ├── phase2-requirements.md
+│   └── technical-design.md
+│
+├── tests/
+├── package.json
+└── README.md

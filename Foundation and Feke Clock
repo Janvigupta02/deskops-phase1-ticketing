@@ -1,0 +1,949 @@
+1.Staging Deployment
+Deploy the project on Render.
+Make sure the staging URL works.
+/health endpoint must return a success response.
+
+2.Test Login for Each Role
+Create working test login credentials for every role.
+Add labelled sample data.
+Include all test credentials in release notes.
+
+3.Business Hours & Delayed Jobs
+Business-hours calendar must work correctly.
+Delayed jobs must execute on staging.
+No errors should appear in application logs.
+
+What I need to give you the complete working code
+
+Please send me your existing GitHub repository link or project ZIP file.
+
+I'll prepare the complete solution, including:
+
+*Frontend and backend code.
+*Database configuration.
+*Health check API.
+*Role-based test login.
+*Sample database records.
+*Business-hours calendar.
+*Delayed jobs implementation.
+*Render deployment configuration.
+*README and release notes.
+
+
+1. Project Structure
+logicveda-foundations/
+│
+├── prisma/
+│   ├── schema.prisma
+│   └── seed.ts
+│
+├── src/
+│   ├── app.ts
+│   ├── auth.ts
+│   ├── business-hours.ts
+│   ├── clock.ts
+│   ├── jobs.ts
+│   ├── prisma.ts
+│   └── server.ts
+│
+├── tests/
+│   ├── clock.test.ts
+│   └── health.test.ts
+│
+├── .env.example
+├── package.json
+├── tsconfig.json
+└── render.yaml
+
+2. package.json
+{
+  "name": "logicveda-foundations",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "build": "tsc",
+    "start": "node dist/src/server.js",
+    "db:generate": "prisma generate",
+    "db:push": "prisma db push",
+    "db:seed": "tsx prisma/seed.ts",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@prisma/client": "^6.19.0",
+    "bcryptjs": "^2.4.3",
+    "bullmq": "^5.58.5",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "ioredis": "^5.4.2",
+    "jsonwebtoken": "^9.0.2",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@types/bcryptjs": "^2.4.6",
+    "@types/cors": "^2.8.17",
+    "@types/express": "^5.0.0",
+    "@types/jsonwebtoken": "^9.0.7",
+    "@types/node": "^22.10.5",
+    "@types/supertest": "^6.0.2",
+    "prisma": "^6.19.0",
+    "supertest": "^7.0.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}
+
+3. prisma/schema.prisma
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         String
+  createdAt    DateTime @default(now())
+}
+
+model Ticket {
+  id          String   @id @default(cuid())
+  title       String
+  description String
+  status      String   @default("OPEN")
+  priority    String   @default("NORMAL")
+  createdAt   DateTime @default(now())
+}
+
+4. src/prisma.ts
+import { PrismaClient } from '@prisma/client';
+
+export const prisma = new PrismaClient();
+
+5. src/clock.ts
+export interface Clock {
+  now(): Date;
+}
+
+export const realClock: Clock = {
+  now: () => new Date()
+};
+
+export class FakeClock implements Clock {
+
+  constructor(private current: Date) {}
+
+  now() {
+    return new Date(this.current);
+  }
+
+  advanceBy(milliseconds: number) {
+    this.current = new Date(
+      this.current.getTime() + milliseconds
+    );
+  }
+
+  set(date: Date) {
+    this.current = new Date(date);
+  }
+}
+
+6. src/business-hours.ts
+import { Clock, realClock } from './clock';
+
+export function isWithinBusinessHours(
+  date: Date,
+  startHour = 9,
+  endHour = 18,
+  timezone = 'Asia/Kolkata'
+) {
+
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: timezone,
+    weekday: 'short',
+    hour: '2-digit',
+    hourCycle: 'h23'
+  }).formatToParts(date);
+
+  const weekday = parts.find(
+    p => p.type === 'weekday'
+  )?.value;
+
+  const hour = Number(
+    parts.find(p => p.type === 'hour')?.value
+  );
+
+  return (
+    weekday !== 'Sat' &&
+    weekday !== 'Sun' &&
+    hour >= startHour &&
+    hour < endHour
+  );
+}
+
+export function nextBusinessTime(
+  from: Date,
+  startHour = 9,
+  endHour = 18,
+  timezone = 'Asia/Kolkata',
+  clock: Clock = realClock
+): Date {
+
+  let candidate = new Date(
+    Math.max(from.getTime(), clock.now().getTime())
+  );
+
+  candidate.setSeconds(0, 0);
+
+  for (
+    let i = 0;
+    i < 60 * 24 * 10;
+    i++,
+    candidate = new Date(candidate.getTime() + 60000)
+  ) {
+
+    if (
+      isWithinBusinessHours(
+        candidate,
+        startHour,
+        endHour,
+        timezone
+      )
+    ) {
+      return candidate;
+    }
+  }
+
+  throw new Error(
+    'Could not find business-hours slot within 10 days'
+  );
+}
+
+7. src/auth.ts
+import {
+  Request,
+  Response,
+  NextFunction
+} from 'express';
+
+import jwt from 'jsonwebtoken';
+
+export type AuthUser = {
+  id: string;
+  email: string;
+  role: string;
+};
+
+declare global {
+  namespace Express {
+    interface Request {
+      user?: AuthUser;
+    }
+  }
+}
+
+const secret =
+  process.env.JWT_SECRET ||
+  'development-only-change-me';
+
+export function createToken(user: AuthUser) {
+
+  return jwt.sign(user, secret, {
+    expiresIn: '8h'
+  });
+
+}
+
+export function requireAuth(
+  req: Request,
+  res: Response,
+  next: NextFunction
+) {
+
+  const header = req.headers.authorization;
+
+  if (!header?.startsWith('Bearer ')) {
+    return res.status(401).json({
+      success: false,
+      message: 'Missing bearer token'
+    });
+  }
+
+  try {
+
+    req.user = jwt.verify(
+      header.slice(7),
+      secret
+    ) as AuthUser;
+
+    next();
+
+  } catch {
+
+    return res.status(401).json({
+      success: false,
+      message: 'Invalid or expired token'
+    });
+
+  }
+}
+
+export function allowRoles(...roles: string[]) {
+
+  return (
+    req: Request,
+    res: Response,
+    next: NextFunction
+  ) => {
+
+    if (
+      !req.user ||
+      !roles.includes(req.user.role)
+    ) {
+
+      return res.status(403).json({
+        success: false,
+        message: 'Forbidden'
+      });
+
+    }
+
+    next();
+  };
+}
+
+8. src/jobs.ts
+import { Queue, Worker } from 'bullmq';
+
+import IORedis from 'ioredis';
+
+import { nextBusinessTime } from './business-hours';
+
+const connection = new IORedis(
+  process.env.REDIS_URL ||
+  'redis://127.0.0.1:6379',
+  {
+    maxRetriesPerRequest: null
+  }
+);
+
+export const delayedQueue = new Queue(
+  'delayed-work',
+  {
+    connection
+  }
+);
+
+export async function scheduleBusinessJob(
+  name: string,
+  payload: Record<string, unknown>,
+  runAt: Date
+) {
+
+  const start = Number(
+    process.env.BUSINESS_START_HOUR || 9
+  );
+
+  const end = Number(
+    process.env.BUSINESS_END_HOUR || 18
+  );
+
+  const timezone =
+    process.env.BUSINESS_TIMEZONE ||
+    'Asia/Kolkata';
+
+  const due = nextBusinessTime(
+    runAt,
+    start,
+    end,
+    timezone
+  );
+
+  return delayedQueue.add(
+    name,
+    payload,
+    {
+      delay: Math.max(
+        0,
+        due.getTime() - Date.now()
+      ),
+      removeOnComplete: 100,
+      removeOnFail: 500
+    }
+  );
+}
+
+export function startWorker() {
+
+  const worker = new Worker(
+    'delayed-work',
+
+    async job => {
+
+      console.log(JSON.stringify({
+        level: 'info',
+        event: 'delayed_job_completed',
+        jobId: job.id,
+        name: job.name
+      }));
+
+      return {
+        processed: true,
+        at: new Date().toISOString()
+      };
+
+    },
+
+    {
+      connection
+    }
+  );
+
+  worker.on('failed', (job, error) => {
+
+    console.error(JSON.stringify({
+      level: 'error',
+      event: 'delayed_job_failed',
+      jobId: job?.id,
+      error: error.message
+    }));
+
+  });
+
+  return worker;
+}
+
+9. src/app.ts
+import express from 'express';
+
+import cors from 'cors';
+
+import bcrypt from 'bcryptjs';
+
+import { z } from 'zod';
+
+import { prisma } from './prisma';
+
+import {
+  createToken,
+  requireAuth,
+  allowRoles
+} from './auth';
+
+import { scheduleBusinessJob } from './jobs';
+
+export const app = express();
+
+app.use(cors());
+
+app.use(express.json());
+
+// HEALTH CHECK
+
+app.get('/health', (_req, res) => {
+
+  res.status(200).json({
+    success: true,
+    status: 'ok',
+    timestamp: new Date().toISOString()
+  });
+
+});
+
+// USER LOGIN
+
+app.post('/auth/login', async (req, res) => {
+
+  const parsed = z.object({
+    email: z.string().email(),
+    password: z.string().min(1)
+  }).safeParse(req.body);
+
+  if (!parsed.success) {
+
+    return res.status(400).json({
+      success: false,
+      message: 'Valid email and password are required'
+    });
+
+  }
+
+  const user = await prisma.user.findUnique({
+    where: {
+      email: parsed.data.email
+    }
+  });
+
+  if (
+    !user ||
+    !(await bcrypt.compare(
+      parsed.data.password,
+      user.passwordHash
+    ))
+  ) {
+
+    return res.status(401).json({
+      success: false,
+      message: 'Invalid credentials'
+    });
+
+  }
+
+  const token = createToken({
+    id: user.id,
+    email: user.email,
+    role: user.role
+  });
+
+  return res.json({
+    success: true,
+    token,
+    user: {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      role: user.role
+    }
+  });
+
+});
+
+// CURRENT USER
+
+app.get('/auth/me', requireAuth, (req, res) => {
+
+  res.json({
+    success: true,
+    user: req.user
+  });
+
+});
+
+// GET TICKETS
+
+app.get('/tickets', requireAuth, async (_req, res) => {
+
+  const tickets = await prisma.ticket.findMany({
+    orderBy: {
+      createdAt: 'desc'
+    }
+  });
+
+  res.json({
+    success: true,
+    data: tickets
+  });
+
+});
+
+// CREATE TICKET
+
+app.post(
+  '/tickets',
+  requireAuth,
+  allowRoles('ADMIN', 'AGENT'),
+  async (req, res) => {
+
+    const parsed = z.object({
+      title: z.string().min(3),
+      description: z.string().min(3),
+      priority: z.enum([
+        'LOW',
+        'NORMAL',
+        'HIGH'
+      ]).default('NORMAL')
+    }).safeParse(req.body);
+
+    if (!parsed.success) {
+
+      return res.status(400).json({
+        success: false,
+        errors: parsed.error.flatten()
+      });
+
+    }
+
+    const ticket = await prisma.ticket.create({
+      data: parsed.data
+    });
+
+    res.status(201).json({
+      success: true,
+      data: ticket
+    });
+
+  }
+);
+
+// SCHEDULE DELAYED JOB
+
+app.post(
+  '/jobs/schedule',
+  requireAuth,
+  allowRoles('ADMIN', 'AGENT'),
+  async (req, res) => {
+
+    const parsed = z.object({
+      name: z.string().min(1),
+      payload: z.record(z.unknown()).default({}),
+      runAt: z.string().datetime()
+    }).safeParse(req.body);
+
+    if (!parsed.success) {
+
+      return res.status(400).json({
+        success: false,
+        errors: parsed.error.flatten()
+      });
+
+    }
+
+    const job = await scheduleBusinessJob(
+      parsed.data.name,
+      parsed.data.payload,
+      new Date(parsed.data.runAt)
+    );
+
+    res.status(202).json({
+      success: true,
+      jobId: job.id,
+      message:
+        'Job scheduled for the next permitted business-hours slot'
+    });
+
+  }
+);
+
+// ERROR HANDLER
+
+app.use((
+  err: Error,
+  _req: express.Request,
+  res: express.Response,
+  _next: express.NextFunction
+) => {
+
+  console.error(JSON.stringify({
+    level: 'error',
+    message: err.message
+  }));
+
+  res.status(500).json({
+    success: false,
+    message: 'Internal server error'
+  });
+
+});
+
+
+10. src/server.ts
+import 'dotenv/config';
+
+import { app } from './app';
+
+import { startWorker } from './jobs';
+
+const port = Number(process.env.PORT || 3000);
+
+app.listen(port, () => {
+
+  console.log(`API listening on ${port}`);
+
+});
+
+startWorker();
+
+
+11. prisma/seed.ts
+import 'dotenv/config';
+
+import bcrypt from 'bcryptjs';
+
+import { PrismaClient } from '@prisma/client';
+
+const prisma = new PrismaClient();
+
+async function main() {
+
+  const passwordHash = await bcrypt.hash(
+    'Test@12345',
+    10
+  );
+
+  for (const [name, email, role] of [
+
+    ['Test Admin', 'admin@example.com', 'ADMIN'],
+
+    ['Test Agent', 'agent@example.com', 'AGENT'],
+
+    ['Test Customer', 'customer@example.com', 'CUSTOMER']
+
+  ]) {
+
+    await prisma.user.upsert({
+
+      where: {
+        email
+      },
+
+      update: {
+        name,
+        role,
+        passwordHash
+      },
+
+      create: {
+        name,
+        email,
+        role,
+        passwordHash
+      }
+
+    });
+
+  }
+
+  await prisma.ticket.upsert({
+
+    where: {
+      id: 'sample-ticket-001'
+    },
+
+    update: {},
+
+    create: {
+
+      id: 'sample-ticket-001',
+
+      title: 'Sample staging ticket',
+
+      description:
+        'Seeded sample data for staging verification',
+
+      priority: 'NORMAL'
+
+    }
+
+  });
+
+  console.log('Seed data created');
+
+}
+
+main().finally(() => prisma.$disconnect());
+
+
+12. tests/health.test.ts
+import {
+  describe,
+  it,
+  expect
+} from 'vitest';
+
+import request from 'supertest';
+
+import { app } from '../src/app';
+
+describe('health endpoint', () => {
+
+  it('returns success', async () => {
+
+    const response = await request(app)
+      .get('/health');
+
+    expect(response.status).toBe(200);
+
+    expect(response.body.success).toBe(true);
+
+  });
+
+});
+
+
+13. tests/clock.test.ts
+import {
+  describe,
+  it,
+  expect
+} from 'vitest';
+
+import { FakeClock } from '../src/clock';
+
+import {
+  isWithinBusinessHours,
+  nextBusinessTime
+} from '../src/business-hours';
+
+describe('business hours and fake clock', () => {
+
+  it('allows a weekday during business hours', () => {
+
+    expect(
+      isWithinBusinessHours(
+        new Date('2026-12-17T05:00:00.000Z')
+      )
+    ).toBe(true);
+
+  });
+
+  it('moves a Sunday job to Monday morning', () => {
+
+    const sunday = new Date(
+      '2026-12-20T06:00:00.000Z'
+    );
+
+    const result = nextBusinessTime(
+      sunday,
+      9,
+      18,
+      'Asia/Kolkata',
+      new FakeClock(sunday)
+    );
+
+    expect(result.toISOString()).toBe(
+      '2026-12-21T03:30:00.000Z'
+    );
+
+  });
+
+  it('can advance fake time without waiting', () => {
+
+    const clock = new FakeClock(
+      new Date('2026-12-17T00:00:00Z')
+    );
+
+    clock.advanceBy(60000);
+
+    expect(clock.now().toISOString()).toBe(
+      '2026-12-17T00:01:00.000Z'
+    );
+
+  });
+
+});
+
+
+14. .env.example
+PORT=3000
+
+DATABASE_URL="postgresql://USER:PASSWORD@HOST:5432/logicveda?schema=public"
+
+JWT_SECRET="replace-with-a-long-random-secret"
+
+REDIS_URL="redis://localhost:6379"
+
+BUSINESS_TIMEZONE="Asia/Kolkata"
+
+BUSINESS_START_HOUR=9
+
+BUSINESS_END_HOUR=18
+
+
+15. tsconfig.json
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "CommonJS",
+    "moduleResolution": "Node",
+    "outDir": "dist",
+    "rootDir": ".",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true
+  },
+  "include": [
+    "src/**/*.ts",
+    "prisma/**/*.ts",
+    "tests/**/*.ts"
+  ]
+}
+
+
+16. render.yaml
+services:
+  - type: web
+    name: logicveda-foundations-api
+    runtime: node
+
+    buildCommand: npm install && npx prisma generate && npm run build
+
+    startCommand: npx prisma db push && npm run db:seed && npm start
+
+    envVars:
+      - key: NODE_ENV
+        value: production
+
+      - key: DATABASE_URL
+        sync: false
+
+      - key: REDIS_URL
+        sync: false
+
+      - key: JWT_SECRET
+        generateValue: true
+
+      - key: BUSINESS_TIMEZONE
+        value: Asia/Kolkata
+
+
+17. Run the Project
+Execute these commands in your terminal:
+npm install
+npx prisma generate
+npx prisma db push
+npm run db:seed
+npm run dev
+Run tests:
+npm test
+Build:
+npm run build
+
+
+18. Test Login Credentials
+Role
+Email
+Password
+Admin
+admin@example.com
+Test@12345
+Agent
+agent@example.com
+Test@12345
+Customer
+customer@example.com
+Test@12345
+These are development-only credentials.
+
+
+19. API Testing
+Use Postman to test:
+Method
+API
+Purpose
+GET
+/health
+Health check
+POST
+/auth/login
+Login
+GET
+/auth/me
+User details
+GET
+/tickets
+Get tickets
+POST
+/tickets
+Create ticket
+POST
+/jobs/schedule
+Schedule delayed job
